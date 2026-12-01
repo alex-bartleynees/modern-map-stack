@@ -106,6 +106,7 @@ load_table() {
     -nlt CONVERT_TO_LINEAR \
     -t_srs EPSG:4326 \
     -lco GEOMETRY_NAME=geom \
+    -lco SPATIAL_INDEX=NONE \
     -overwrite
 }
 

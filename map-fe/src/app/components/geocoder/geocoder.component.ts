@@ -7,7 +7,7 @@ import {
   OnDestroy,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Subject, switchMap, debounceTime, distinctUntilChanged, of, takeUntil } from 'rxjs';
+import { Subject, switchMap, debounceTime, distinctUntilChanged, of, takeUntil, catchError } from 'rxjs';
 import { FeaturesService, type GeoJSONFeature } from '../../services/features.service';
 
 export interface GeocoderResult {
@@ -144,7 +144,11 @@ export class GeocoderComponent implements OnDestroy {
     this.input$.pipe(
       debounceTime(250),
       distinctUntilChanged(),
-      switchMap((q) => q.length >= 3 ? this.featuresService.geocode(q) : of(null)),
+      switchMap((q) =>
+        q.length >= 3
+          ? this.featuresService.geocode(q).pipe(catchError(() => of(null)))
+          : of(null),
+      ),
       takeUntil(this.destroy$),
     ).subscribe((fc) => {
       this.results.set(fc ? fc.features.map((f) => this.toResult(f)) : []);

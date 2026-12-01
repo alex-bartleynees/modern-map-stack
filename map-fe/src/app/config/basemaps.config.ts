@@ -1,6 +1,6 @@
 import type { StyleSpecification } from 'maplibre-gl';
 
-export const LINZ_BASEMAPS_KEY = '';
+export const LINZ_BASEMAPS_KEY = 'd4c3ce13550440acb0f47c2863f4e3ae';
 
 export interface BasemapConfig {
   id: string;

@@ -18,8 +18,10 @@ export class ZoneDrawingService {
 
   private vertices: [number, number][] = [];
   private previewPos: [number, number] | null = null;
+  private previewRaf: number | null = null;
 
   startDrawing(map: Map): void {
+    this.cancelPreviewRaf();
     this.vertices = [];
     this.previewPos = null;
     this.isDrawing.set(false);
@@ -30,16 +32,24 @@ export class ZoneDrawingService {
   }
 
   addVertex(map: Map, pos: [number, number]): void {
+    this.cancelPreviewRaf();
     this.vertices.push(pos);
     this.syncSource(map);
   }
 
   updatePreview(map: Map, pos: [number, number]): void {
     this.previewPos = pos;
-    this.syncSource(map);
+    if (this.previewRaf !== null) return;
+    this.previewRaf = requestAnimationFrame(() => {
+      this.previewRaf = null;
+      if (this.isDrawing()) {
+        this.syncSource(map);
+      }
+    });
   }
 
   completePolygon(map: Map): void {
+    this.cancelPreviewRaf();
     if (this.vertices.length < 3) {
       this.cancelDrawing(map);
       return;
@@ -52,6 +62,7 @@ export class ZoneDrawingService {
   }
 
   cancelDrawing(map: Map): void {
+    this.cancelPreviewRaf();
     this.vertices = [];
     this.previewPos = null;
     this.isDrawing.set(false);
@@ -59,12 +70,24 @@ export class ZoneDrawingService {
   }
 
   clearZone(map: Map): void {
+    this.cancelPreviewRaf();
     this.vertices = [];
     this.previewPos = null;
     this.isDrawing.set(false);
     this.zoneActive.set(false);
     this.zoneParcels.set([]);
     this.syncSource(map);
+  }
+
+  getGeoJSON(): FeatureCollection {
+    return this.buildGeoJSON();
+  }
+
+  private cancelPreviewRaf(): void {
+    if (this.previewRaf !== null) {
+      cancelAnimationFrame(this.previewRaf);
+      this.previewRaf = null;
+    }
   }
 
   private syncSource(map: Map): void {
@@ -116,9 +139,15 @@ export class ZoneDrawingService {
     const maxX = Math.max(...pts.map((p) => p.x));
     const maxY = Math.max(...pts.map((p) => p.y));
 
+    const parcelLayers = ['parcels-hit', 'parcels-fill'].filter((id) => Boolean(map.getLayer(id)));
+    if (!parcelLayers.length) {
+      this.zoneParcels.set([]);
+      return;
+    }
+
     const features = map.queryRenderedFeatures(
       [[minX, minY], [maxX, maxY]],
-      { layers: ['parcels-hit'] },
+      { layers: parcelLayers },
     );
 
     const seen = new Set<string | number>();

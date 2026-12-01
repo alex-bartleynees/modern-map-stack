@@ -3,8 +3,13 @@ import type { SelectedFeature } from '../../models/layer.model';
 
 const SOURCE_LABELS: Record<string, string> = {
   meshblocks: 'PMTiles',
+  contours: 'PMTiles',
+  suburbs: 'PMTiles',
+  buildings: 'PMTiles',
   'territorial-authorities': 'Martin (live)',
   parcels: 'Martin (live)',
+  flood: 'Martin (live)',
+  'sa2-census': 'Martin (live)',
   'subject-property': 'GeoJSON',
 };
 

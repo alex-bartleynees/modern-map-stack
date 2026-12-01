@@ -35,7 +35,7 @@ export class ParcelSelectionService {
       offset: 8,
     })
       .setLngLat(lngLat)
-      .setHTML(this.buildHtml(this.currentParcelProps, null, []))
+      .setHTML(this.buildHtml(this.currentParcelProps, undefined, []))
       .addTo(map);
 
     this.popup.on('close', () => {
@@ -46,11 +46,8 @@ export class ParcelSelectionService {
     });
   }
 
-  private currentAddresses: string[] = [];
-
   enrich(titleProps: Record<string, unknown> | null, addresses: string[]): void {
     if (!this.popup || !this.currentParcelProps) return;
-    this.currentAddresses = addresses;
     this.popup.setHTML(this.buildHtml(this.currentParcelProps, titleProps, addresses));
   }
 
@@ -81,7 +78,7 @@ export class ParcelSelectionService {
 
   private buildHtml(
     parcel: Record<string, unknown>,
-    title: Record<string, unknown> | null,
+    title: Record<string, unknown> | null | undefined,
     addresses: string[] = [],
   ): string {
     const row = (label: string, value: unknown, highlight = false) =>
@@ -109,7 +106,7 @@ export class ParcelSelectionService {
       ${row('District', parcel['land_district'])}
       ${row('Area', area)}`;
 
-    const titleSection = title === null
+    const titleSection = title === undefined
       ? `<div style="margin-top:10px;padding-top:10px;border-top:1px solid rgba(255,255,255,0.06);">
            <div style="font-size:10px;color:rgba(255,255,255,0.25);display:flex;align-items:center;gap:6px;">
              <span style="display:inline-block;width:12px;height:12px;border:2px solid rgba(255,255,255,0.2);border-top-color:rgba(255,255,255,0.6);border-radius:50%;animation:spin 0.7s linear infinite;"></span>

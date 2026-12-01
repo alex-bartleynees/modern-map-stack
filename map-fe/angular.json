@@ -35,8 +35,7 @@
               "src/styles.scss"
             ],
             "allowedCommonJsDependencies": [
-              "maplibre-gl",
-              "pmtiles"
+              "maplibre-gl"
             ]
           },
           "configurations": {
