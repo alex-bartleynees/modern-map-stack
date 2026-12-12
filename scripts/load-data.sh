@@ -164,6 +164,9 @@ main() {
 
   echo "Enriching building heights from OSM..."
   bash "$SCRIPT_DIR/add_osm_heights.sh"
+  if [[ -n ${LINZ_DSM:-} || -n ${LINZ_DEM:-} ]]; then
+    python3 "$SCRIPT_DIR/add_lidar_heights.py" "${LINZ_DSM:?Set LINZ_DSM}" "${LINZ_DEM:?Set LINZ_DEM}"
+  fi
 
   # NZ Property Titles (LINZ layer 50804) — excludes ownership; freely distributed
   download_linz_layer "50804" "$DATA_DIR/nz_titles.gpkg" "nz_titles" "NZ Property Titles"
@@ -225,8 +228,10 @@ SELECT 'nz_addresses',                            COUNT(*) FROM public.nz_addres
 SQL
 
   echo ""
-  echo "Generating PMTiles..."
-  bash "$SCRIPT_DIR/generate-pmtiles.sh"
+  if [[ ${SKIP_PMTILES:-false} != true ]]; then
+    echo "Generating PMTiles..."
+    bash "$SCRIPT_DIR/generate-pmtiles.sh"
+  fi
 
   echo ""
   echo "Data load complete."

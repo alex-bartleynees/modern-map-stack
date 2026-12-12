@@ -112,7 +112,30 @@ Datasets loaded:
 
 After loading, PMTiles are generated for meshblocks, contours, suburbs, and buildings. Martin is restarted automatically.
 
-Building heights are enriched from OpenStreetMap via the Overpass API (`scripts/add_osm_heights.sh`) — buildings with explicit `height` or `building:levels` tags in OSM (Sky Tower, CBD towers, etc.) get real heights baked into the PMTiles; all others fall back to a building-id-based approximation.
+### Survey-based 3D building heights
+
+MapLibre reads `height_m` from Martin’s building tiles. Tile generation prefers the LINZ LiDAR estimate, falls back to the existing OSM height or storey estimate, and includes `height_source` for inspection. With neither source, the map uses its existing display approximation. Turn on **Buildings** and **3D** at zoom 14 or closer.
+
+Set `LINZ_DSM` to the digital surface model (including roofs) and `LINZ_DEM` to the bare-earth model. Both accept public LINZ HTTPS URLs directly, so you can run the refresh without an AWS account or a separate download.
+
+For another area, choose a survey in the [LINZ elevation catalogue](https://github.com/linz/elevation). Find the tile covering your area under `dsm_1m/2193/` and use the identical filename under `dem_1m/2193/` in the same survey. Check that both grids match, use elevations in metres and share a vertical datum.
+
+This example covers one Auckland 2024 tile. Run from the repo root in the development shell with the usual database environment.
+
+```sh
+survey=https://nz-elevation.s3.ap-southeast-2.amazonaws.com/auckland/auckland-part-1_2024
+tile=BA32_10000_0101.tiff
+# Optional preview before writing heights to PostGIS
+python3 scripts/add_lidar_heights.py "$survey/dsm_1m/2193/$tile" "$survey/dem_1m/2193/$tile" --preview
+LINZ_DSM="$survey/dsm_1m/2193/$tile" LINZ_DEM="$survey/dem_1m/2193/$tile" bash scripts/refresh.sh --skip-build
+```
+
+Quick refresh applies the configured pair to the existing buildings table before regenerating tiles. Add `--skip-pmtiles` to update PostGIS and defer publication. With `--reload-db` or `--full`, refresh replaces the buildings table and reapplies the configured pair. Use mosaics covering all areas you want to retain across reloads. Refresh validates both raster grids before starting services or clearing cached downloads.
+
+Local GeoTIFFs or matched GDAL virtual mosaics also work. For a full import set `LINZ_DSM` and `LINZ_DEM` before running `scripts/load-data.sh`. Outside Nix install the Python packages `rasterio`, `numpy` and `psycopg2`. Process additional pairs before rebuilding the archive. Mosaic adjacent tiles to include buildings crossing a tile boundary.
+
+Each estimate is the median paired DSM minus DEM value across cell centres inside a complete footprint. It requires at least five valid cells and 80% coverage. Trees over roofs and buildings changed since the survey can bias estimates. The resulting extrusion has a flat roof. For pitched roofs, [Roofer](https://innovation.3dbag.nl/roofer/) can reconstruct roof planes from classified point clouds and footprints. Wellington also publishes [existing 3D building models](https://data-wcc.opendata.arcgis.com/maps/4a4a02800abc4e3685a46cd71dcfb9ed/about).
+
 
 ### 3. Verify backend
 
@@ -156,6 +179,7 @@ Open http://localhost:4200
 
 | Script                                  | Purpose                                                                          |
 | --------------------------------------- | -------------------------------------------------------------------------------- |
+| `scripts/refresh.sh`                    | All-in-one refresh (code, DB indexes/functions, PMTiles, restart; `--reload-db` / `--full`) |
 | `scripts/load-data.sh`                  | Download, load, index all datasets; enrich heights; build PMTiles; pg functions  |
 | `scripts/generate-pmtiles.sh`           | (Re)generate PMTiles for meshblocks, contours, suburbs, buildings from PostGIS   |
 | `scripts/add_osm_heights.sh`            | Fetch OSM heights via Overpass API and spatial-join onto `nz_buildings.height_m` |

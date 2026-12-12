@@ -33,6 +33,29 @@ pmtiles_from_sql() {
   ls -lh "$out_path"
 }
 
+generate_buildings() (
+  local lidar_column
+  lidar_column=$(PGPASSWORD="$DB_PASS" psql -XAt -v ON_ERROR_STOP=1 -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DB_NAME" -c "
+    SELECT CASE WHEN EXISTS (SELECT FROM information_schema.columns WHERE table_schema='public'
+      AND table_name='nz_buildings' AND column_name='lidar_height_m') THEN 'lidar_height_m' ELSE 'NULL::float' END")
+  # Building footprints overzoom cleanly from z15 in MapLibre; capping at z15
+  # avoids generating ~600k extra z16-17 tiles and cuts browser cache/RAM footprint.
+  local build_dir
+  build_dir=$(mktemp -d "$TILES_DIR/buildings.XXXXXXXX")
+  trap 'rm -f "$build_dir/nz-buildings.pmtiles"; rmdir "$build_dir"' EXIT
+  pmtiles_from_sql "$build_dir/nz-buildings.pmtiles" "nz_buildings" 14 15 \
+    "SELECT building_id, suburb_locality, town_city, COALESCE($lidar_column, height_m) AS height_m,
+            CASE WHEN $lidar_column IS NOT NULL THEN 'LINZ LiDAR median'
+                 WHEN height_m IS NOT NULL THEN 'OpenStreetMap' END AS height_source, geom FROM nz_buildings" \
+    --drop-densest-as-needed
+  mv "$build_dir/nz-buildings.pmtiles" "$TILES_DIR/nz-buildings.pmtiles"
+)
+
+if [[ ${1:-} == --buildings-only ]]; then
+  generate_buildings
+  exit
+fi
+
 # Contours: 484K lines — drop Z and unused t50_fid.
 # Split 100m index contours (z10-14) from minor contours (z11-14) so z10 tiles
 # aren't bloated with hidden minor contours, then merge with tile-join.
@@ -65,8 +88,4 @@ pmtiles_from_sql "$TILES_DIR/nz-meshblocks.pmtiles" "nz_meshblocks" 6 14 \
   "SELECT mb2019_v1_00, ta2019_v1_00, ta2019_v1_00_name, land_area_sq_km, geom FROM nz_meshblocks" \
   --coalesce-densest-as-needed
 
-# Building footprints overzoom cleanly from z15 in MapLibre; capping at z15
-# avoids generating ~600k extra z16-17 tiles and cuts browser cache/RAM footprint.
-pmtiles_from_sql "$TILES_DIR/nz-buildings.pmtiles" "nz_buildings" 14 15 \
-  "SELECT building_id, suburb_locality, town_city, height_m, geom FROM nz_buildings" \
-  --coalesce-densest-as-needed
+generate_buildings

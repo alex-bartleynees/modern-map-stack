@@ -7,10 +7,12 @@ set -euo pipefail
 #   ./scripts/refresh.sh                Refresh code/containers, DB indexes & functions,
 #                                       regenerate PMTiles from PostGIS, and restart services.
 #   ./scripts/refresh.sh --reload-db    Re-import all tables from existing ./data/ files,
-#                                       re-enrich OSM heights, rebuild PMTiles, restart stack.
+#                                       re-enrich building heights, rebuild PMTiles, restart stack.
 #   ./scripts/refresh.sh --full         Delete cached ./data/ files, re-download all upstream
 #                                       LINZ/StatsNZ/Auckland datasets, reload PostGIS,
 #                                       rebuild PMTiles, and restart stack.
+#
+# Set LINZ_DSM and LINZ_DEM together to update building heights in any mode.
 #
 # Optional flags:
 #   --skip-pmtiles   Skip regenerating PMTiles (useful if only updating code or DB functions)
@@ -26,7 +28,7 @@ SKIP_PMTILES=false
 SKIP_BUILD=false
 
 usage() {
-  sed -n '4,18p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '/^# Refresh the Modern/,/^#   -h, --help/p' "$0" | sed 's/^# \{0,1\}//'
 }
 
 while [[ $# -gt 0 ]]; do
@@ -135,14 +137,20 @@ if [[ "$MODE" == "full" ]]; then
   fi
 fi
 
-if [[ "$MODE" != "quick" ]]; then
+if [[ "$MODE" != "quick" || "$SKIP_PMTILES" == false ]]; then
   require_cmd psql
+  require_cmd ogr2ogr
 fi
 
-if [[ "$MODE" != "quick" || "$SKIP_PMTILES" == false ]]; then
-  require_cmd ogr2ogr
+if [[ "$SKIP_PMTILES" == false ]]; then
   require_cmd tippecanoe
   require_cmd tile-join
+fi
+
+if [[ -n ${LINZ_DSM:-} || -n ${LINZ_DEM:-} ]]; then
+  : "${LINZ_DSM:?Set LINZ_DSM and LINZ_DEM together}" "${LINZ_DEM:?Set LINZ_DSM and LINZ_DEM together}"
+  require_cmd python3
+  python3 "$SCRIPT_DIR/add_lidar_heights.py" "$LINZ_DSM" "$LINZ_DEM" --check-inputs
 fi
 
 echo "=== Refresh mode: $MODE (skip_pmtiles=$SKIP_PMTILES, skip_build=$SKIP_BUILD) ==="
@@ -158,14 +166,17 @@ if [[ "$MODE" == "full" ]]; then
   echo ""
   echo "[2/6] Clearing cached downloads in ./data/ and running full load-data.sh..."
   rm -f "$ROOT_DIR/data/"*.gpkg "$ROOT_DIR/data/"*.gpkg.aux.xml "$ROOT_DIR/data/"*.geojson "$ROOT_DIR/data/"*.zip
-  bash "$SCRIPT_DIR/load-data.sh"
+  SKIP_PMTILES="$SKIP_PMTILES" bash "$SCRIPT_DIR/load-data.sh"
 elif [[ "$MODE" == "reload-db" ]]; then
   echo ""
   echo "[2/6] Reloading PostGIS tables from existing ./data/ files..."
-  bash "$SCRIPT_DIR/load-data.sh"
+  SKIP_PMTILES="$SKIP_PMTILES" bash "$SCRIPT_DIR/load-data.sh"
 else
   echo ""
   echo "[2/6] Keeping existing PostGIS tables (pass --reload-db or --full to re-import)."
+  if [[ -n ${LINZ_DSM:-} ]]; then
+    python3 "$SCRIPT_DIR/add_lidar_heights.py" "$LINZ_DSM" "$LINZ_DEM"
+  fi
 fi
 
 # 3. Apply SQL functions, indexes, drop legacy duplicate spatial indexes, and ANALYZE.
